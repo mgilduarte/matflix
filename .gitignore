@@ -8,7 +8,7 @@ frontend/dist/
 frontend/node_modules/
 
 # Binarios construidos
-matflix
+/matflixflix
 *.exe
 *.out
 
