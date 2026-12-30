@@ -55,7 +55,7 @@ func (s *Store) CreateProfile(ctx context.Context, name, color string, prefs Raw
 	if len(prefs) == 0 {
 		prefs = RawJSON(defaultPreferencesJSON)
 	}
-	now := nowString()
+	now := NowString()
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	res, err := s.db.ExecContext(ctx,
@@ -85,7 +85,7 @@ func (s *Store) UpdateProfile(ctx context.Context, id int64, name, color *string
 	if len(prefs) > 0 {
 		current.Preferences = prefs
 	}
-	now := nowString()
+	now := NowString()
 	_, err = s.db.ExecContext(ctx,
 		`UPDATE profiles SET name = ?, avatar_color = ?, preferences = ?, updated_at = ? WHERE id = ?`,
 		current.Name, current.AvatarColor, []byte(current.Preferences), now, id)

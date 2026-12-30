@@ -359,7 +359,7 @@ func (s *Store) ApplyLibraryScan(ctx context.Context, libraryID int64, upserts [
 	added, updated, removed := 0, 0, 0
 	for i := range upserts {
 		up := &upserts[i]
-		now := nowString()
+		now := NowString()
 		if up.ID == 0 {
 			_, err = tx.ExecContext(ctx, `INSERT INTO media
 				(library_id, path, rel_path, title, sort_title, year, season, episode, kind, series_key, series_title, overview,

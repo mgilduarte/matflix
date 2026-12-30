@@ -17,7 +17,7 @@ func (s *Store) UpsertProgress(ctx context.Context, profileID, mediaID int64, po
 			duration_sec = excluded.duration_sec,
 			played = excluded.played,
 			updated_at = excluded.updated_at`,
-		profileID, mediaID, position, duration, boolToInt(played), nowString())
+		profileID, mediaID, position, duration, boolToInt(played), NowString())
 	return err
 }
 

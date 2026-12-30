@@ -19,10 +19,8 @@ import (
 
 // Store wraps the SQLite connection pool.
 type Store struct {
-	db *sql.DB
-	// writeMu serializes multi-statement write transactions. SQLite only
-	// permits one writer anyway; doing it in-process avoids SQLITE_BUSY errors
-	// between scanner, playback progress and admin requests.
+	db      *sql.DB
+	dataDir string
 	writeMu sync.Mutex
 }
 
@@ -48,7 +46,10 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxIdleConns(4)
 
-	s := &Store{db: db}
+	// Determinar dataDir para downloads de artwork
+	dataDir := filepath.Dir(path)
+
+	s := &Store{db: db, dataDir: dataDir}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
@@ -68,6 +69,17 @@ func Open(path string) (*Store, error) {
 
 // Close releases the database handles.
 func (s *Store) Close() error { return s.db.Close() }
+
+// DataDir returns the data directory for storing downloaded artwork.
+func (s *Store) DataDir() string { return s.dataDir }
+
+// ExecContext executes a statement in the store with transaction handling.
+func (s *Store) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return s.db.ExecContext(ctx, query, args...)
+}
+
+// NowString returns the current UTC timestamp in Matflix format.
+func NowString() string { return time.Now().UTC().Format(TimeLayout) }
 
 // Ping verifies the database connection for health checks.
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
@@ -95,8 +107,6 @@ func dsnForPath(path string) string {
 	u.RawQuery = q.Encode()
 	return u.String()
 }
-
-func nowString() string { return time.Now().UTC().Format(timeLayout) }
 
 func (s *Store) migrate(ctx context.Context) error {
 	var version int
@@ -131,7 +141,7 @@ func (s *Store) seed(ctx context.Context) error {
 	if count > 0 {
 		return nil
 	}
-	now := nowString()
+	now := TimeLayout
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO profiles (name, avatar_color, is_admin, preferences, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?)`,
 		"Principal", "#7c5cff", defaultPreferencesJSON, now, now)
