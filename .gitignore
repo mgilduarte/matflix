@@ -1,0 +1,26 @@
+# Datos
+matflix-data/
+data/
+*.db
+
+# Build frontend (el directorio web/dist es git-traked para el embed en Go)
+frontend/dist/
+frontend/node_modules/
+
+# Binarios construidos
+matflix
+*.exe
+*.out
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

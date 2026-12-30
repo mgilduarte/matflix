@@ -1,0 +1,10 @@
+# Build context excluyendo cosas innecesarias
+.git/
+.gitignore
+README.md
+frontend/dist/
+frontend/node_modules/
+web/dist/
+cmd/matflix/
+*.log
+.env

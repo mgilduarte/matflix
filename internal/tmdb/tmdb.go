@@ -1,0 +1,217 @@
+// Package tmdb wraps The Movie Database API for metadata lookup.
+// Configuración opcional vía variables de entorno:
+//   - TMDB_API_KEY: API key (requerido para usar el módulo)
+//   - TMDB_LANG: Idioma preferido (por ejemplo "es-ES,en-US")
+package tmdb
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+var (
+	apiKey string
+	client *http.Client
+	once   sync.Once
+)
+
+// MovieInfo devuelve metadatos de TMDB para una película.
+type Genre struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+type MovieInfo struct {
+	ID           int     `json:"id"`
+	Title        string  `json:"title"`
+	Overview     string  `json:"overview"`
+	Tagline      string  `json:"tagline"`
+	ReleaseDate  string  `json:"release_date"`
+	PosterPath   string  `json:"poster_path"`
+	BackdropPath string  `json:"backdrop_path"`
+	VoteAverage  float64 `json:"vote_average"`
+	VoteCount    int     `json:"vote_count"`
+	Runtime      int     `json:"runtime"`
+	Genres       []Genre `json:"genres"`
+}
+
+// SeriesInfo devuelve metadatos de TMDB para una serie.
+type SeasonInfo struct {
+	SeasonNumber int   `json:"season_number"`
+	Name         string `json:"name"`
+	EpisodeCount int   `json:"episode_count"`
+}
+
+type SeriesInfo struct {
+	ID             int          `json:"id"`
+	Name           string       `json:"name"`
+	Overview       string       `json:"overview"`
+	Tagline        string       `json:"tagline"`
+	FirstAirDate   string       `json:"first_air_date"`
+	LastAirDate    string       `json:"last_air_date"`
+	PosterPath     string       `json:"poster_path"`
+	BackdropPath   string       `json:"backdrop_path"`
+	VoteAverage    float64      `json:"vote_average"`
+	VoteCount      int          `json:"vote_count"`
+	EpisodeRunTime []int        `json:"episode_run_time"`
+	Seasons        []SeasonInfo `json:"seasons"`
+}
+
+// Init inicializa el cliente TMDB con la API key dada.
+func Init(key string, timeoutMs int) {
+	once.Do(func() {
+		apiKey = key
+		client = &http.Client{
+			Timeout: 10_000 * time.Millisecond,
+		}
+	})
+}
+
+// IsAvailable indica si la API key está configurada.
+func IsAvailable() bool {
+	return strings.TrimSpace(apiKey) != ""
+}
+
+func get(base string) (*http.Response, error) {
+	if !IsAvailable() {
+		return nil, ErrNoAPIKey
+	}
+	req, err := http.NewRequest("GET", base, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	return client.Do(req)
+}
+
+func decode(body io.ReadCloser, dest any) error {
+	defer body.Close()
+	return json.NewDecoder(body).Decode(dest)
+}
+
+// LookupMovie busca una película por título y año aproximado.
+func LookupMovie(title, year string) (*MovieInfo, error) {
+	if !IsAvailable() {
+		return nil, ErrNoAPIKey
+	}
+	q := url.Values{}
+	q.Set("api_key", apiKey)
+	q.Set("language", "es-ES,en-US")
+	q.Set("query", title)
+	if year != "" {
+		q.Set("year", year)
+	}
+	resultsURL := fmt.Sprintf("https://api.themoviedb.org/3/search/movie?%s", q.Encode())
+	resp, err := get(resultsURL)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("TMDB error %d", resp.StatusCode)
+	}
+	var results struct {
+		Results []MovieInfo `json:"results"`
+	}
+	if err := decode(resp.Body, &results); err != nil {
+		return nil, err
+	}
+	if len(results.Results) == 0 {
+		return nil, ErrNotFound
+	}
+	// Usar el primer resultado
+	movie := results.Results[0]
+	posterURL, backdropURL := buildImageURLs(movie.PosterPath, movie.BackdropPath)
+	movie.PosterPath = posterURL
+	movie.BackdropPath = backdropURL
+	return &movie, nil
+}
+
+// LookupSeries busca una serie por título.
+func LookupSeries(title string) (*SeriesInfo, error) {
+	if !IsAvailable() {
+		return nil, ErrNoAPIKey
+	}
+	q := url.Values{}
+	q.Set("api_key", apiKey)
+	q.Set("language", "es-ES,en-US")
+	q.Set("query", title)
+	resultsURL := fmt.Sprintf("https://api.themoviedb.org/3/search/tv?%s", q.Encode())
+	resp, err := get(resultsURL)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("TMDB error %d", resp.StatusCode)
+	}
+	var results struct {
+		Results []SeriesInfo `json:"results"`
+	}
+	if err := decode(resp.Body, &results); err != nil {
+		return nil, err
+	}
+	if len(results.Results) == 0 {
+		return nil, ErrNotFound
+	}
+	series := results.Results[0]
+	posterURL, backdropURL := buildImageURLs(series.PosterPath, series.BackdropPath)
+	series.PosterPath = posterURL
+	series.BackdropPath = backdropURL
+	return &series, nil
+}
+
+// GetEpisode busca un episodio específico dentro de una serie.
+func GetEpisode(seriesID int, season, episode int) (*EpisodeInfo, error) {
+	if !IsAvailable() {
+		return nil, ErrNoAPIKey
+	}
+	epURL := fmt.Sprintf("https://api.themoviedb.org/3/tv/%d/season/%d/episode/%d?language=es-ES,en-US", seriesID, season, episode)
+	resp, err := get(epURL)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("TMDB error %d", resp.StatusCode)
+	}
+	var ep EpisodeInfo
+	if err := decode(resp.Body, &ep); err != nil {
+		return nil, err
+	}
+	return &ep, nil
+}
+
+// EpisodeInfo contiene información de un episodio.
+type EpisodeInfo struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Overview    string `json:"overview"`
+	AirDate     string `json:"air_date"`
+	Episode     int    `json:"episode"`
+	Season      int    `json:"season"`
+	Runtime     int    `json:"runtime"`
+	StillPath   string `json:"still_path"`
+	VoteAverage float64 `json:"vote_average"`
+}
+
+func buildImageURLs(posterPath, backdropPath string) (string, string) {
+	posterURL := ""
+	backdropURL := ""
+	if posterPath != "" {
+		posterURL = fmt.Sprintf("https://image.tmdb.org/t/p/w300%s", posterPath)
+	}
+	if backdropPath != "" {
+		backdropURL = fmt.Sprintf("https://image.tmdb.org/t/p/w1280%s", backdropPath)
+	}
+	return posterURL, backdropURL
+}
+
+// ErrNoAPIKey se devuelve cuando la API key no está configurada.
+var ErrNoAPIKey = fmt.Errorf("TMDB API key no configurada")
+
+// ErrNotFound se devuelve cuando no se encuentra el título.
+var ErrNotFound = fmt.Errorf("no encontrado en TMDB")
