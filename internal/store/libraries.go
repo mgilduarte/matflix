@@ -58,7 +58,7 @@ func (s *Store) LibraryPathTaken(ctx context.Context, path string, excludeID int
 
 // CreateLibrary inserts a library.
 func (s *Store) CreateLibrary(ctx context.Context, name, typ, path string) (*Library, error) {
-	now := nowString()
+	now := NowString()
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	res, err := s.db.ExecContext(ctx,
@@ -73,7 +73,7 @@ func (s *Store) CreateLibrary(ctx context.Context, name, typ, path string) (*Lib
 
 // UpdateLibrary replaces the editable fields of a library.
 func (s *Store) UpdateLibrary(ctx context.Context, id int64, name, typ, path string) (*Library, error) {
-	now := nowString()
+	now := NowString()
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	res, err := s.db.ExecContext(ctx,
@@ -106,13 +106,13 @@ func (s *Store) DeleteLibrary(ctx context.Context, id int64) error {
 func (s *Store) MarkLibraryScanStarted(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE libraries SET last_scan_status = 'scanning', last_scan_error = '', updated_at = ? WHERE id = ?`,
-		nowString(), id)
+		NowString(), id)
 	return err
 }
 
 // MarkLibraryScanFinished records the final scan state and timestamp.
 func (s *Store) MarkLibraryScanFinished(ctx context.Context, id int64, status, errMsg string) error {
-	now := nowString()
+	now := NowString()
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE libraries SET last_scan_status = ?, last_scan_error = ?, last_scan_at = ?, updated_at = ? WHERE id = ?`,
 		status, errMsg, now, now, id)

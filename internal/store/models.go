@@ -13,7 +13,7 @@ var (
 )
 
 // Fixed-width UTC timestamps sort lexicographically and remain valid RFC3339.
-const timeLayout = "2006-01-02T15:04:05.000000Z"
+const TimeLayout = "2006-01-02T15:04:05.000000Z"
 
 // Profile is a user profile with independent visual preferences.
 type Profile struct {
@@ -100,11 +100,13 @@ type Media struct {
 	BackdropURL string    `json:"backdrop_url"`
 	StreamURL   string    `json:"stream_url,omitempty"`
 	Progress    *Progress `json:"progress,omitempty"`
-	// TMDB metadata (populated via API lookups)
+	posterPathLocal string `json:"poster_path_local,omitempty"`
+	backdropPathLocal string `json:"backdrop_path_local,omitempty"`
 	TMDBID       int    `json:"tmdb_id,omitempty"`
 	Tagline      string `json:"tagline,omitempty"`
 	Genres       []int  `json:"genres,omitempty"`
 	TMDBOverview string `json:"tmdb_overview,omitempty"`
+	VoteAverage  float64 `json:"vote_average,omitempty"`
 }
 
 // SeriesCard is an aggregate of episodes sharing SeriesKey.

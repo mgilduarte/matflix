@@ -105,6 +105,12 @@ CREATE TABLE collection_items (
 	PRIMARY KEY (collection_id, media_id)
 );
 CREATE INDEX idx_collection_items_media ON collection_items(media_id);
+
+-- Migración para identificación manual de metadatos TMDB
+ALTER TABLE media ADD COLUMN tmdb_id INTEGER DEFAULT NULL;
+ALTER TABLE media ADD COLUMN poster_path_local TEXT DEFAULT '';
+ALTER TABLE media ADD COLUMN backdrop_path_local TEXT DEFAULT '';
+ALTER TABLE media ADD COLUMN vote_average REAL DEFAULT 0;
 `,
 }
 

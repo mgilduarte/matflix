@@ -80,7 +80,7 @@ func (s *Store) ListCollectionItems(ctx context.Context, collectionID int64) ([]
 
 // CreateCollection inserts a collection.
 func (s *Store) CreateCollection(ctx context.Context, name, description string) (*Collection, error) {
-	now := nowString()
+	now := NowString()
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	res, err := s.db.ExecContext(ctx, `INSERT INTO collections (name, description, created_at, updated_at) VALUES (?, ?, ?, ?)`,
@@ -97,7 +97,7 @@ func (s *Store) UpdateCollection(ctx context.Context, id int64, name, descriptio
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	res, err := s.db.ExecContext(ctx, `UPDATE collections SET name = ?, description = ?, updated_at = ? WHERE id = ?`,
-		name, description, nowString(), id)
+		name, description, NowString(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -148,10 +148,10 @@ func (s *Store) AddCollectionItem(ctx context.Context, collectionID, mediaID int
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO collection_items (collection_id, media_id, position, added_at) VALUES (?, ?, ?, ?)`,
-		collectionID, mediaID, pos, nowString()); err != nil {
+		collectionID, mediaID, pos, NowString()); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE collections SET updated_at = ? WHERE id = ?`, nowString(), collectionID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE collections SET updated_at = ? WHERE id = ?`, NowString(), collectionID); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -164,6 +164,6 @@ func (s *Store) RemoveCollectionItem(ctx context.Context, collectionID, mediaID 
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM collection_items WHERE collection_id = ? AND media_id = ?`, collectionID, mediaID); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE collections SET updated_at = ? WHERE id = ?`, nowString(), collectionID)
+	_, err := s.db.ExecContext(ctx, `UPDATE collections SET updated_at = ? WHERE id = ?`, NowString(), collectionID)
 	return err
 }

@@ -64,7 +64,7 @@ func (s *Store) UpsertArtwork(ctx context.Context, cacheKey, sourcePath, etag, m
 			source_path = excluded.source_path, etag = excluded.etag, mime = excluded.mime,
 			width = excluded.width, height = excluded.height, data = excluded.data, updated_at = excluded.updated_at
 		RETURNING id`,
-		cacheKey, sourcePath, etag, mime, width, height, data, nowString()).Scan(&id)
+		cacheKey, sourcePath, etag, mime, width, height, data, NowString()).Scan(&id)
 	return id, err
 }
 
