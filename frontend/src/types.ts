@@ -236,3 +236,20 @@ export interface SearchResponse {
   media: Media[];
   series: SeriesCard[];
 }
+
+// Tipos para búsqueda TMDB
+export interface TMDBSearchResult {
+  id: number;
+  title: string;
+  original_title: string;
+  overview: string;
+  release_date: string;
+  poster_path: string;
+  backdrop_path: string;
+  vote_average: string;
+}
+
+export interface TMDBSearchResponse {
+  results: TMDBSearchResult[];
+  total: number;
+}

@@ -14,6 +14,7 @@ import type {
   SearchResponse,
   SeriesDetail,
   SystemInfo,
+  TMDBSearchResult,
 } from './types';
 
 export class ApiError extends Error {
@@ -126,6 +127,11 @@ export const api = {
 
   media: {
     get: (id: number, profileId?: number) => request<{ media: Media }>(`/api/media/${id}${qs({ profile_id: profileId })}`),
+    identify: (id: number, tmdbId: number) => request<{ media: Media }>(`/api/media/${id}/identify`, { method: 'PUT', body: { tmdb_id: tmdbId } }),
+  },
+
+  tmdb: {
+    search: (query: string, year?: string) => request<{ results: TMDBSearchResult[]; total: number }>(`/api/tmdb/search${qs({ q: query, year })}`),
   },
 
   series: {
