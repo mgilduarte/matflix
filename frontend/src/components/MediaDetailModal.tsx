@@ -397,7 +397,6 @@ export function MediaDetailModal() {
         onClose={() => setShowIdentifyModal(false)}
         mediaId={media?.id ?? 0}
         currentTitle={media?.title ?? ''}
-        currentPosterUrl={media?.poster_url ?? ''}
         onIdentified={() => {
           setReloadTick((t) => t + 1);
           refresh();

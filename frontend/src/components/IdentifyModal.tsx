@@ -10,7 +10,6 @@ interface IdentifyModalProps {
   onClose: () => void;
   mediaId: number;
   currentTitle: string;
-  currentPosterUrl: string;
   onIdentified: () => void;
 }
 
@@ -19,7 +18,6 @@ export function IdentifyModal({
   onClose,
   mediaId,
   currentTitle,
-  currentPosterUrl,
   onIdentified,
 }: IdentifyModalProps) {
   const { pushToast } = useApp();
@@ -74,14 +72,8 @@ export function IdentifyModal({
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-  };
-
   return (
-    <Modal open={open} onClose={onClose} size="lg" ariaLabel="Identificar película" onKeyDown={handleKeyDown}>
+    <Modal open={open} onClose={onClose} size="lg" ariaLabel="Identificar película">
       <div className="identify-modal">
         <h2 className="modal-title">Identificar película</h2>
         <p className="modal-subtitle">Busca la película en TMDB para actualizar sus metadatos.</p>
