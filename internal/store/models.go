@@ -100,8 +100,8 @@ type Media struct {
 	BackdropURL string    `json:"backdrop_url"`
 	StreamURL   string    `json:"stream_url,omitempty"`
 	Progress    *Progress `json:"progress,omitempty"`
-	posterPathLocal string `json:"poster_path_local,omitempty"`
-	backdropPathLocal string `json:"backdrop_path_local,omitempty"`
+	PosterPathLocal string `json:"-"`
+	BackdropPathLocal string `json:"-"`
 	TMDBID       int    `json:"tmdb_id,omitempty"`
 	Tagline      string `json:"tagline,omitempty"`
 	Genres       []int  `json:"genres,omitempty"`

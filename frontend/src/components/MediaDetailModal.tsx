@@ -18,6 +18,7 @@ import {
 } from '../utils';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { IdentifyModal } from './IdentifyModal';
 
 export function MediaDetailModal() {
   const { mediaModalId, closeMedia, activeProfile, refresh, pushToast } = useApp();
@@ -37,6 +38,7 @@ export function MediaDetailModal() {
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
   const [progressBusy, setProgressBusy] = useState(false);
+  const [showIdentifyModal, setShowIdentifyModal] = useState(false);
 
   useEffect(() => {
     if (mediaModalId === null) {
@@ -285,6 +287,10 @@ export function MediaDetailModal() {
                     Ver serie
                   </button>
                 ) : null}
+                <button type="button" className="btn btn-secondary btn-lg" onClick={() => setShowIdentifyModal(true)}>
+                  <Icon name="search" size={18} />
+                  Identificar
+                </button>
                 {progress ? (
                   <button type="button" className="btn btn-ghost" onClick={() => void removeProgress()} disabled={progressBusy}>
                     {progressBusy ? <span className="spinner spinner-sm" aria-hidden="true" /> : <Icon name="x" size={17} />}
@@ -386,6 +392,16 @@ export function MediaDetailModal() {
           </section>
         </article>
       ) : null}
+      <IdentifyModal
+        open={showIdentifyModal}
+        onClose={() => setShowIdentifyModal(false)}
+        mediaId={media?.id ?? 0}
+        currentTitle={media?.title ?? ''}
+        onIdentified={() => {
+          setReloadTick((t) => t + 1);
+          refresh();
+        }}
+      />
     </Modal>
   );
 }

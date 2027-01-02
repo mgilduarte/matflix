@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -59,6 +60,10 @@ func Open(path string) (*Store, error) {
 	if err := s.migrate(ctx); err != nil {
 		db.Close()
 		return nil, err
+	}
+	// Asegurar que las columnas TMDB existen (para bases de datos antiguas)
+	if err := s.ensureMediaColumns(ctx); err != nil {
+		slog.Warn("no se pudieron verificar/agregar columnas TMDB, continuando", "error", err)
 	}
 	if err := s.seed(ctx); err != nil {
 		db.Close()
@@ -170,4 +175,41 @@ func nullIntPtr(p *int) any {
 		return nil
 	}
 	return *p
+}
+
+// ensureMediaColumns ensures the media table has all required TMDB columns.
+func (s *Store) ensureMediaColumns(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	// Check and add each column if needed
+	columns := []struct {
+		name string
+		def  string
+	}{
+		{"tmdb_id", "INTEGER DEFAULT NULL"},
+		{"poster_path_local", "TEXT DEFAULT ''"},
+		{"backdrop_path_local", "TEXT DEFAULT ''"},
+		{"vote_average", "REAL DEFAULT 0"},
+	}
+
+	for _, col := range columns {
+		var exists int
+		err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('media') WHERE name = ?`, col.name).Scan(&exists)
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
+		if exists == 0 {
+			_, err = tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE media ADD COLUMN %s %s", col.name, col.def))
+			if err != nil {
+				tx.Rollback()
+				return err
+			}
+		}
+	}
+
+	return tx.Commit()
 }
