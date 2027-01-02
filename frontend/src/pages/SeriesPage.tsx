@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { IdentifyModal } from '../components/IdentifyModal';
 import { useDocumentTitle } from '../hooks';
 import { useApp } from '../state/AppContext';
 import type { Media, SeriesDetail } from '../types';
@@ -21,7 +22,7 @@ function seasonLabel(number: number): string {
 }
 
 export function SeriesPage() {
-  const { key } = useParams();
+  const { key } = useParams<{ key: string }>();
   const { activeProfile, refreshKey, refresh, openMedia, pushToast } = useApp();
   const profileId = activeProfile?.id ?? 0;
 
@@ -30,6 +31,7 @@ export function SeriesPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [season, setSeason] = useState<number | null>(null);
+  const [showIdentifyModal, setShowIdentifyModal] = useState(false);
 
   useDocumentTitle(series?.title ?? 'Serie');
 
@@ -148,6 +150,15 @@ export function SeriesPage() {
               <span>{countLabel(series.episode_count, 'episodio', 'episodios')}</span>
             </p>
             <div className="series-actions">
+              <button
+                type="button"
+                className="btn btn-glass btn-lg"
+                onClick={() => setShowIdentifyModal(true)}
+                title="Identificar serie con TMDB"
+              >
+                <Icon name="search" size={17} />
+                Identificar
+              </button>
               {ctaEpisode ? (
                 <Link to={`/watch/${ctaEpisode.id}`} className="btn btn-primary btn-lg">
                   <Icon name="play" size={18} />
@@ -161,6 +172,18 @@ export function SeriesPage() {
                 </Link>
               ) : null}
             </div>
+            <IdentifyModal
+              open={showIdentifyModal}
+              onClose={() => setShowIdentifyModal(false)}
+              mediaId={0}
+              currentTitle={series.title}
+              onIdentified={() => {
+                setReloadTick((t) => t + 1);
+                setShowIdentifyModal(false);
+              }}
+              mode="series"
+              seriesKey={key}
+            />
             <p className="series-note">
               <Icon name="info" size={15} />
               Sin sinopsis ni carátulas oficiales todavía: Matflix aún no consulta TMDB.

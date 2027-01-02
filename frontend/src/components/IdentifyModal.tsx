@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { TMDBSearchResult } from '../types';
+import type { TMDBSearchResult, TMDBSearchSeriesResult } from '../types';
 import { api } from '../api';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -11,6 +11,46 @@ interface IdentifyModalProps {
   mediaId: number;
   currentTitle: string;
   onIdentified: () => void;
+  mode?: 'movie' | 'series';
+  seriesKey?: string;
+}
+
+// Helper functions for both modes
+function getPosterUrl(item: TMDBSearchResult | TMDBSearchSeriesResult, mode: 'movie' | 'series'): string {
+  if (mode === 'series') {
+    const seriesItem = item as TMDBSearchSeriesResult;
+    return seriesItem.poster_path || '';
+  }
+  const movieItem = item as TMDBSearchResult;
+  return movieItem.poster_path || '';
+}
+
+function getTitle(item: TMDBSearchResult | TMDBSearchSeriesResult, mode: 'movie' | 'series'): string {
+  if (mode === 'series') {
+    return (item as TMDBSearchSeriesResult).name || '';
+  }
+  return (item as TMDBSearchResult).title || '';
+}
+
+function getDate(item: TMDBSearchResult | TMDBSearchSeriesResult, mode: 'movie' | 'series'): string {
+  if (mode === 'series') {
+    return (item as TMDBSearchSeriesResult).first_air_date || '';
+  }
+  return (item as TMDBSearchResult).release_date || '';
+}
+
+function getOverview(item: TMDBSearchResult | TMDBSearchSeriesResult, mode: 'movie' | 'series'): string {
+  if (mode === 'series') {
+    return (item as TMDBSearchSeriesResult).overview || '';
+  }
+  return (item as TMDBSearchResult).overview || '';
+}
+
+function getVoteAverage(item: TMDBSearchResult | TMDBSearchSeriesResult, mode: 'movie' | 'series'): number {
+  if (mode === 'series') {
+    return (item as TMDBSearchSeriesResult).vote_average || 0;
+  }
+  return (item as TMDBSearchResult).vote_average || 0;
 }
 
 export function IdentifyModal({
@@ -19,11 +59,13 @@ export function IdentifyModal({
   mediaId,
   currentTitle,
   onIdentified,
+  mode = 'movie',
+  seriesKey,
 }: IdentifyModalProps) {
   const { pushToast } = useApp();
   const [query, setQuery] = useState(currentTitle);
   const [year, setYear] = useState('');
-  const [results, setResults] = useState<TMDBSearchResult[]>([]);
+  const [results, setResults] = useState<(TMDBSearchResult | TMDBSearchSeriesResult)[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [identifying, setIdentifying] = useState(false);
@@ -40,16 +82,24 @@ export function IdentifyModal({
 
   const handleSearch = async () => {
     if (!query.trim()) return;
-    
+
     setLoading(true);
     setError(null);
     setResults([]);
 
     try {
-      const { results, total } = await api.tmdb.search(query, year || undefined);
-      setResults(results);
-      if (total === 0) {
-        setError('No se encontraron resultados en TMDB');
+      if (mode === 'series') {
+        const { results: seriesResults, total } = await api.tmdb.searchSeries(query, year || undefined);
+        setResults(seriesResults);
+        if (total === 0) {
+          setError('No se encontraron resultados en TMDB');
+        }
+      } else {
+        const { results: movieResults, total } = await api.tmdb.search(query, year || undefined);
+        setResults(movieResults);
+        if (total === 0) {
+          setError('No se encontraron resultados en TMDB');
+        }
       }
     } catch (err: unknown) {
       setError('Error al buscar en TMDB: ' + (err instanceof Error ? err.message : 'Error desconocido'));
@@ -61,8 +111,16 @@ export function IdentifyModal({
   const handleIdentify = async (tmdbId: number) => {
     setIdentifying(true);
     try {
-      await api.media.identify(mediaId, tmdbId);
-      pushToast('success', 'Metadatos actualizados', 'La película ha sido identificada con éxito');
+      if (mode === 'series') {
+        if (!seriesKey) {
+          throw new Error('Falta series_key');
+        }
+        await api.series.identify(seriesKey, tmdbId);
+        pushToast('success', 'Metadatos actualizados', 'La serie ha sido identificada con éxito');
+      } else {
+        await api.media.identify(mediaId, tmdbId);
+        pushToast('success', 'Metadatos actualizados', 'La película ha sido identificada con éxito');
+      }
       onIdentified();
       onClose();
     } catch (err: unknown) {
@@ -73,15 +131,17 @@ export function IdentifyModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} size="lg" ariaLabel="Identificar película">
+    <Modal open={open} onClose={onClose} size="lg" ariaLabel={mode === 'series' ? "Identificar serie" : "Identificar película"}>
       <div className="identify-modal">
-        <h2 className="modal-title">Identificar película</h2>
-        <p className="modal-subtitle">Busca la película en TMDB para actualizar sus metadatos.</p>
+        <h2 className="modal-title">{mode === 'series' ? 'Identificar serie' : 'Identificar película'}</h2>
+        <p className="modal-subtitle">
+          Busca la {mode === 'series' ? 'serie' : 'película'} en TMDB para actualizar sus metadatos.
+        </p>
 
         <div className="identify-search-form">
           <div className="field">
             <label className="field-label" htmlFor="identify-query">
-              Título de la película
+              {mode === 'series' ? 'Título de la serie' : 'Título de la película'}
             </label>
             <input
               id="identify-query"
@@ -142,15 +202,19 @@ export function IdentifyModal({
 
         {!loading && results.length > 0 && (
           <div className="identify-results">
-            {results.map((item) => (
-              <IdentifyResult
-                key={item.id}
-                item={item}
-                onSelect={() => handleIdentify(item.id)}
-                disabled={identifying}
-                posterUrl={item.poster_path}
-              />
-            ))}
+            {results.map((item) => {
+              const resultId = mode === 'series' ? (item as TMDBSearchSeriesResult).id : (item as TMDBSearchResult).id;
+              return (
+                <IdentifyResult
+                  key={resultId}
+                  item={item}
+                  onSelect={() => handleIdentify(resultId)}
+                  disabled={identifying}
+                  posterUrl={getPosterUrl(item, mode)}
+                  mode={mode}
+                />
+              );
+            })}
           </div>
         )}
 
@@ -168,13 +232,14 @@ export function IdentifyModal({
 }
 
 interface IdentifyResultProps {
-  item: TMDBSearchResult;
+  item: TMDBSearchResult | TMDBSearchSeriesResult;
   onSelect: () => void;
   disabled: boolean;
   posterUrl: string;
+  mode: 'movie' | 'series';
 }
 
-function IdentifyResult({ item, onSelect, disabled, posterUrl }: IdentifyResultProps) {
+function IdentifyResult({ item, onSelect, disabled, posterUrl, mode }: IdentifyResultProps) {
   const [imageError, setImageError] = useState(false);
 
   return (
@@ -188,7 +253,7 @@ function IdentifyResult({ item, onSelect, disabled, posterUrl }: IdentifyResultP
         {posterUrl && !imageError ? (
           <img
             src={posterUrl}
-            alt={item.title}
+            alt={mode === 'series' ? (item as TMDBSearchSeriesResult).name : (item as TMDBSearchResult).title}
             onError={() => setImageError(true)}
           />
         ) : (
@@ -199,21 +264,21 @@ function IdentifyResult({ item, onSelect, disabled, posterUrl }: IdentifyResultP
       </div>
 
       <div className="identify-info">
-        <h3 className="identify-title">{item.title}</h3>
-        {item.release_date && (
-          <p className="identify-year muted">{item.release_date.split('-')[0]}</p>
+        <h3 className="identify-title">{getTitle(item, mode)}</h3>
+        {getDate(item, mode) && (
+          <p className="identify-year muted">{getDate(item, mode).split('-')[0]}</p>
         )}
         <p className="identify-overview">
-          {item.overview
-            ? item.overview.length > 100
-              ? item.overview.substring(0, 100) + '…'
-              : item.overview
+          {getOverview(item, mode)
+            ? getOverview(item, mode).length > 100
+              ? getOverview(item, mode).substring(0, 100) + '…'
+              : getOverview(item, mode)
             : 'Sin descripción disponible'}
         </p>
-        {item.vote_average && parseFloat(item.vote_average) > 0 && (
+        {getVoteAverage(item, mode) > 0 && (
           <div className="identify-rating">
             <Icon name="star" size={14} />
-            <span className="muted">{parseFloat(item.vote_average).toFixed(1)}</span>
+            <span className="muted">{getVoteAverage(item, mode).toFixed(1)}</span>
           </div>
         )}
       </div>

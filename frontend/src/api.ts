@@ -15,6 +15,7 @@ import type {
   SeriesDetail,
   SystemInfo,
   TMDBSearchResult,
+  TMDBSearchSeriesResult,
 } from './types';
 
 export class ApiError extends Error {
@@ -132,11 +133,13 @@ export const api = {
 
   tmdb: {
     search: (query: string, year?: string) => request<{ results: TMDBSearchResult[]; total: number }>(`/api/tmdb/search${qs({ q: query, year })}`),
+    searchSeries: (query: string, year?: string) => request<{ results: TMDBSearchSeriesResult[]; total: number }>(`/api/tmdb/search/tv${qs({ q: query, year })}`),
   },
 
   series: {
     get: (key: string, profileId?: number) =>
       request<{ series: SeriesDetail }>(`/api/series/${encodeURIComponent(key)}${qs({ profile_id: profileId })}`),
+    identify: (key: string, tmdbId: number) => request<{ series: SeriesDetail }>(`/api/series/${key}/identify`, { method: 'POST', body: { tmdb_id: tmdbId } }),
   },
 
   profiles: {

@@ -246,7 +246,17 @@ export interface TMDBSearchResult {
   release_date: string;
   poster_path: string;
   backdrop_path: string;
-  vote_average: string;
+  vote_average: number;
+}
+
+export interface TMDBSearchSeriesResult {
+  id: number;
+  name: string;
+  overview: string;
+  first_air_date: string;
+  poster_path: string;
+  backdrop_path: string;
+  vote_average: number;
 }
 
 export interface TMDBSearchResponse {

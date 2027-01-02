@@ -64,6 +64,8 @@ func run() error {
 	tlog := "no configurado"
 	if tmdbService != nil {
 		tlog = "configurado"
+		// Initialize the global TMDB client with API key for direct API calls
+		tmdb.Init(cfg.TMDBAPIKey, 10_000)
 	}
 	slog.Info("TMDB: " + tlog, "lang", cfg.TMDBLang)
 

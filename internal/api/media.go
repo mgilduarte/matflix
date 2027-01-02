@@ -185,20 +185,45 @@ func (s *Server) handleMediaArtwork(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Tipo de imagen inválido")
 		return
 	}
+	// Primero, intentar obtener artwork desde la tabla media_artwork
 	art, err := s.store.GetMediaArtwork(r.Context(), id, kind)
 	if err == nil {
+		slog.Info("Sirviendo artwork desde media_artwork", "media_id", id, "kind", kind)
 		serveArtworkBlob(w, r, art)
 		return
 	}
 	if !errors.Is(err, store.ErrNotFound) {
+		slog.Error("error obteniendo artwork de media_artwork", "media_id", id, "kind", kind, "error", err)
 		s.handleStoreError(w, err, "Medio no encontrado")
 		return
 	}
+	// No hay en media_artwork, verificar si hay poster_path_local o backdrop_path_local
+	localPath, err := s.store.GetMediaArtworkPath(r.Context(), id, kind)
+	if err == nil && localPath != "" {
+		// Verificar que el archivo existe y es accesible
+		if info, statErr := os.Stat(localPath); statErr == nil && info.Mode().IsRegular() {
+			slog.Info("Sirviendo artwork local", "media_id", id, "kind", kind, "path", localPath)
+			file, err := os.Open(localPath)
+			if err == nil {
+				defer file.Close()
+				w.Header().Set("Content-Type", "image/jpeg")
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+				http.ServeContent(w, r, filepath.Base(localPath), info.ModTime(), file)
+				return
+			} else {
+				slog.Warn("error abriendo archivo local", "media_id", id, "kind", kind, "path", localPath, "error", err)
+			}
+		} else {
+			slog.Warn("archivo local no existe o no es válido", "media_id", id, "kind", kind, "path", localPath, "stat_error", statErr)
+		}
+	}
+	// Fallback al placeholder
 	title, err := s.store.GetMediaTitle(r.Context(), id)
 	if err != nil {
 		s.handleStoreError(w, err, "Medio no encontrado")
 		return
 	}
+	slog.Info("Sirviendo placeholder por falta de artwork", "media_id", id, "kind", kind)
 	servePlaceholder(w, r, title, kind)
 }
 
@@ -213,19 +238,41 @@ func (s *Server) handleSeriesArtwork(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Tipo de imagen inválido")
 		return
 	}
+
+	// First, try to get artwork from media_artwork table
 	art, err := s.store.GetSeriesArtwork(r.Context(), key, kind)
 	if err == nil {
+		slog.Info("Sirviendo artwork de serie desde media_artwork", "series_key", key, "kind", kind)
 		serveArtworkBlob(w, r, art)
 		return
 	}
 	if !errors.Is(err, store.ErrNotFound) {
-		s.handleStoreError(w, err, "Serie no encontrada")
+		s.handleStoreError(w, err, "Error obteniendo artwork de serie")
 		return
 	}
+
+	// Try to get local file path
+	localPath, err := s.store.GetSeriesArtworkPath(r.Context(), key, kind)
+	if err == nil && localPath != "" {
+		if info, statErr := os.Stat(localPath); statErr == nil && info.Mode().IsRegular() {
+			slog.Info("Sirviendo artwork local de serie", "series_key", key, "kind", kind, "path", localPath)
+			file, err := os.Open(localPath)
+			if err == nil {
+				defer file.Close()
+				w.Header().Set("Content-Type", "image/jpeg")
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+				http.ServeContent(w, r, filepath.Base(localPath), info.ModTime(), file)
+				return
+			}
+		}
+	}
+
+	// Fallback to placeholder
 	title, err := s.store.GetSeriesTitle(r.Context(), key)
 	if err != nil {
 		s.handleStoreError(w, err, "Serie no encontrada")
 		return
 	}
+	slog.Info("Sirviendo placeholder por falta de artwork de serie", "series_key", key, "kind", kind)
 	servePlaceholder(w, r, title, kind)
 }

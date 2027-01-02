@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	
 	"strings"
 )
 
 const mediaCols = `m.id, m.library_id, l.name, l.type, m.path, m.rel_path, m.title, m.sort_title,
 	m.year, m.season, m.episode, m.kind, m.series_key, m.series_title, m.overview,
 	m.duration_sec, m.width, m.height, m.video_codec, m.audio_codec, m.container,
-	m.size_bytes, m.mtime, m.added_at, m.updated_at`
+	m.size_bytes, m.mtime, m.added_at, m.updated_at, m.tmdb_id, m.vote_average`
 
 const mediaFrom = ` FROM media m JOIN libraries l ON l.id = m.library_id`
 
@@ -23,11 +24,13 @@ type rowScanner interface {
 func scanMediaRow(sc rowScanner, extra ...any) (*Media, error) {
 	var m Media
 	var year, season, episode sql.NullInt64
+	var tmdbID sql.NullInt64
 	dest := []any{
 		&m.ID, &m.LibraryID, &m.LibraryName, &m.LibraryType, &m.Path, &m.RelPath, &m.Title, &m.SortTitle,
 		&year, &season, &episode, &m.Kind, &m.SeriesKey, &m.SeriesTitle, &m.Overview,
 		&m.DurationSec, &m.Width, &m.Height, &m.VideoCodec, &m.AudioCodec, &m.Container,
 		&m.SizeBytes, &m.Mtime, &m.AddedAt, &m.UpdatedAt,
+		&tmdbID, &m.VoteAverage,
 	}
 	dest = append(dest, extra...)
 	if err := sc.Scan(dest...); err != nil {
@@ -46,6 +49,9 @@ func scanMediaRow(sc rowScanner, extra ...any) (*Media, error) {
 	if episode.Valid {
 		v := int(episode.Int64)
 		m.Episode = &v
+	}
+	if tmdbID.Valid {
+		m.TMDBID = int(tmdbID.Int64)
 	}
 	enrichMedia(&m)
 	return &m, nil
@@ -343,6 +349,23 @@ func (s *Store) GetMediaTitle(ctx context.Context, id int64) (string, error) {
 	return title, err
 }
 
+// GetMediaArtworkPath returns the local file path for poster or backdrop if available.
+func (s *Store) GetMediaArtworkPath(ctx context.Context, id int64, kind string) (string, error) {
+	query := `SELECT poster_path_local FROM media WHERE id = ?`
+	if kind == "backdrop" {
+		query = `SELECT backdrop_path_local FROM media WHERE id = ?`
+	}
+	var path string
+	err := s.db.QueryRowContext(ctx, query, id).Scan(&path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
 // ApplyLibraryScan atomically merges scan results and removes vanished files.
 // upserts contains only new or changed files; seen must contain every video
 // path found during the walk. It returns the media IDs keyed by path.
@@ -430,4 +453,96 @@ func (s *Store) ApplyLibraryScan(ctx context.Context, libraryID int64, upserts [
 		return nil, 0, 0, 0, err
 	}
 	return ids, added, updated, removed, nil
+}
+
+// ListEpisodesBySeriesKey returns all episode media items for a given series_key.
+func (s *Store) ListEpisodesBySeriesKey(ctx context.Context, seriesKey string) ([]Media, error) {
+	return queryMedia(ctx, s, `SELECT `+mediaCols+mediaFrom+` WHERE m.kind = 'episode' AND m.series_key = ? ORDER BY m.season ASC, m.episode ASC`, seriesKey)
+}
+
+// normalizeSortTitleID normalizes a title for sorting.
+func normalizeSortTitleID(title string, year int) string {
+	t := strings.ToLower(title)
+	t = strings.ReplaceAll(t, "el ", "")
+	t = strings.ReplaceAll(t, "la ", "")
+	t = strings.ReplaceAll(t, "los ", "")
+	t = strings.ReplaceAll(t, "las ", "")
+	return strings.TrimSpace(t)
+}
+
+// normalizeSortTitleSeries normalizes a title for series sorting.
+func normalizeSortTitleSeries(title string, year int) string {
+	t := strings.ToLower(title)
+	t = strings.ReplaceAll(t, "el ", "")
+	t = strings.ReplaceAll(t, "la ", "")
+	t = strings.ReplaceAll(t, "los ", "")
+	t = strings.ReplaceAll(t, "las ", "")
+	if year > 0 {
+		t = fmt.Sprintf("%s %d", t, year)
+	}
+	return strings.TrimSpace(t)
+}
+
+// UpdateEpisodeMetadata updates title, overview, and tmdb_id for an episode by its series_key, season and episode number.
+func (s *Store) UpdateEpisodeMetadata(ctx context.Context, seriesKey string, season, episode int, title, overview string, tmdbID int) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx, `UPDATE media SET
+		title = ?, sort_title = ?, overview = ?, tmdb_id = ?, updated_at = ?
+		WHERE series_key = ? AND season = ? AND episode = ? AND kind = 'episode'`,
+		title, normalizeSortTitleID(title, 0), overview, tmdbID, NowString(),
+		seriesKey, season, episode)
+	if err != nil {
+		return fmt.Errorf("actualizar episodio %dS%E: %w", season, episode, err)
+	}
+
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return fmt.Errorf("episodio %dS%E no encontrado", season, episode)
+	}
+
+	return tx.Commit()
+}
+
+// UpdateSeriesMetadata updates series-level metadata.
+func (s *Store) UpdateSeriesMetadata(ctx context.Context, seriesKey, title, overview string, year int, tmdbID int) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.ExecContext(ctx, `UPDATE media SET
+		series_title = ?, sort_title = ?, year = ?, tmdb_id = ?, overview = ?, updated_at = ?
+		WHERE series_key = ? AND season IS NULL AND episode IS NULL AND kind = 'episode'`,
+		title, normalizeSortTitleID(title, year), year, tmdbID, overview, NowString(), seriesKey)
+	if err != nil {
+		return fmt.Errorf("actualizar serie: %w", err)
+	}
+
+	return tx.Commit()
+}
+
+// GetSeriesArtworkPath returns the local file path for poster or backdrop of a series.
+func (s *Store) GetSeriesArtworkPath(ctx context.Context, seriesKey, kind string) (string, error) {
+	query := `SELECT poster_path_local FROM media WHERE series_key = ? AND season IS NULL AND episode IS NULL AND kind = 'episode' LIMIT 1`
+	if kind == "backdrop" {
+		query = `SELECT backdrop_path_local FROM media WHERE series_key = ? AND season IS NULL AND episode IS NULL AND kind = 'episode' LIMIT 1`
+	}
+	var path string
+	err := s.db.QueryRowContext(ctx, query, seriesKey).Scan(&path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return path, nil
 }

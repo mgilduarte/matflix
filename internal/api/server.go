@@ -78,9 +78,11 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/media/{id}", s.handleGetMedia)
 	api.HandleFunc("PUT /api/media/{id}/identify", s.handleIdentifyMedia)
 	api.HandleFunc("GET /api/tmdb/search", s.handleTMDBSearch)
+	api.HandleFunc("GET /api/tmdb/search/tv", s.handleTMDBSearchSeries)
 	api.HandleFunc("GET /api/media/{id}/stream", s.handleStreamMedia)
 	api.HandleFunc("GET /api/artwork/media/{id}/{kind}", s.handleMediaArtwork)
 	api.HandleFunc("GET /api/series/{key}", s.handleGetSeries)
+	api.HandleFunc("POST /api/series/{key}/identify", s.handleSeriesIdentify)
 	api.HandleFunc("GET /api/series/{key}/artwork/{kind}", s.handleSeriesArtwork)
 
 	api.HandleFunc("GET /api/profiles", s.handleListProfiles)
